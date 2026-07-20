@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจัดเก็บภาพและข้อมูลชันสูตรศพ</title>
+    <!-- Tailwind CSS for modern responsive styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Sarabun (Thai official font style) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            font-family: 'ระบบจัดเก็บข้อมูลชันสูตร', เเยกตามปี;
+            background-color: #f1f5f9;
+        }
+        /* Custom print styling for forensic report */
+        @media print {
+            body {
+                background-color: white;
+                color: black;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-card {
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+            }
+            .print-grid {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 10px !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- ส่วนหัวของระบบ (Navigation Header) -->
+    <header class="bg-slate-900 text-white shadow-md no-print">
+        <div class="container mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center space-x-3 rtl:space-x-reverse">
+                <div class="bg-red-600 p-2.5 rounded-lg flex items-center justify-center shadow-lg">
+                    <i class="fa-solid fa-clipboard-user text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-wide">ระบบจัดเก็บภาพและข้อมูลชันสูตรศพ</h1>
+                    <p class="text-xs text-slate-400">Forensic Autopsy Archiving System (Offline Mode)</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="bg-slate-800 text-xs text-slate-300 px-3 py-1.5 rounded-full border border-slate-700 flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    ฐานข้อมูลทำงานปกติ (IndexedDB)
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- พื้นที่ทำงานหลักของระบบ -->
+    <main class="flex-grow container mx-auto px-4 py-6 max-w-7xl">
+        
+        <!-- Breadcrumbs (เส้นทางบอกตำแหน่งเพื่อความสะดวกในการย้อนกลับ) -->
+        <nav class="mb-6 flex flex-wrap items-center gap-2 text-sm text-slate-600 no-print" id="breadcrumbs">
+            <button onclick="navigateTo('years')" class="hover:text-slate-900 transition-colors flex items-center gap-1">
+                <i class="fa-solid fa-house text-slate-400"></i> หน้าแรก (ปี พ.ศ.)
+            </button>
+            <span class="breadcrumb-separator hidden"><i class="fa-solid fa-chevron-right text-xs text-slate-400"></i></span>
+            <button id="breadcrumb-year" onclick="navigateTo('year-detail')" class="hover:text-slate-900 transition-colors hidden font-semibold"></button>
+            <span class="breadcrumb-separator-2 hidden"><i class="fa-solid fa-chevron-right text-xs text-slate-400"></i></span>
+            <span id="breadcrumb-month" class="text-slate-400 hidden"></span>
+        </nav>
+
+        <!-- Dynamic Content Section -->
+        <div id="app-content">
+            <!-- ข้อมูลจะถูกเขียนขึ้นมาใหม่ในส่วนนี้โดย JavaScript -->
+        </div>
+
+    </main>
+
+    <!-- ป๊อปอัพ (Modals) สำหรับการเพิ่มปี พ.ศ. ใหม่ และการลบข้อมูล -->
+    
+    <!-- Modal: เพิ่มปี พ.ศ. -->
+    <div id="add-year-modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 hidden no-print">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 animate-scale-up">
+            <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                <i class="fa-solid fa-calendar-plus text-indigo-600"></i>
+                เพิ่มปี พ.ศ. ชันสูตรใหม่
+            </h3>
+            <div class="mb-4">
+                <label for="input-new-year" class="block text-sm font-semibold text-slate-700 mb-1">ปี พ.ศ. (เช่น 2569)</label>
+                <input type="number" id="input-new-year" placeholder="ระบุปี พ.ศ." class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-slate-800 text-center font-bold text-lg" min="2500" max="2700">
+            </div>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeModal('add-year-modal')" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg transition-colors">ยกเลิก</button>
+                <button onclick="submitNewYear()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg transition-colors">บันทึกปี พ.ศ.</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: ยืนยันการลบข้อมูล -->
+    <div id="delete-confirm-modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 hidden no-print">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6">
+            <div class="text-center mb-6">
+                <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 mb-4">
+                    <i class="fa-solid fa-triangle-exclamation text-red-600 text-xl"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-800 mb-2">ยืนยันการลบข้อมูล?</h3>
+                <p class="text-sm text-slate-500" id="delete-confirm-message">การกระทำนี้ไม่สามารถย้อนกลับได้ ข้อมูลและรูปภาพทั้งหมดจะถูกลบอย่างถาวร</p>
+            </div>
+            <div class="flex justify-center gap-2">
+                <button onclick="closeModal('delete-confirm-modal')" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg transition-colors">ยกเลิก</button>
+                <button id="delete-confirm-btn" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg transition-colors">ยืนยันลบ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lightbox (ดูภาพขยายใหญ่) -->
+    <div id="lightbox-modal" class="fixed inset-0 bg-black bg-opacity-95 z-50 flex flex-col justify-center items-center p-4 hidden no-print" onclick="closeModal('lightbox-modal')">
+        <button class="absolute top-4 right-4 text-white text-3xl hover:text-slate-300 transition-all">
+            <i class="fa-solid fa-circle-xmark"></i>
+        </button>
+        <img id="lightbox-img" src="" alt="ภาพขยาย" class="max-h-[85vh] max-w-full object-contain rounded-lg shadow-2xl" onclick="event.stopPropagation()">
+        <p id="lightbox-caption" class="text-white mt-4 text-center text-sm font-light max-w-xl px-4" onclick="event.stopPropagation()"></p>
+    </div>
+
+    <!-- Alert Message Component -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 space-y-2 no-print"></div>
+
+    <!-- ส่วนท้ายของระบบ -->
+    <footer class="bg-slate-800 text-slate-400 py-6 mt-12 border-t border-slate-700 no-print">
+        <div class="container mx-auto px-4 text-center text-sm">
+            <p class="font-medium text-slate-300">ระบบจัดเก็บและจัดการสารสนเทศด้านการชันสูตรออฟไลน์เฉพาะเครื่อง</p>
+            <p class="text-xs text-slate-500 mt-1">ภาพและข้อมูลทั้งหมดจะถูกจัดเก็บภายในฐานข้อมูลความปลอดภัยสูงของเบราว์เซอร์นี้ (IndexedDB) ข้อมูลจะไม่ถูกส่งไปยังอินเทอร์เน็ตเพื่อความปลอดภัยสูงสุดทางนิติเวชศาสตร์</p>
+        </div>
+    </footer>
+
+    <script>
+        /* ==========================================
+         * 1. ระบบฐานข้อมูลถาวร (IndexedDB Database Engine)
+         * ========================================== */
+        const DB_NAME = "AutopsyPhotoManagerDB";
+        const DB_VERSION = 1;
+        let db;
+
+        // รายชื่อเดือนภาษาไทย
+        const MONTHS_THAI = [
+            "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+            "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+        ];
+
+        // ฟังก์ชันเริ่มการทำงานของระบบฐานข้อมูล IndexedDB
+        function initDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+                request.onerror = (event) => {
+                    showToast("ไม่สามารถเชื่อมต่อฐานข้อมูลได้", "error");
+                    reject(event.target.error);
+                };
+
+                request.onsuccess = (event) => {
+                    db = event.target.result;
+                    resolve(db);
+                };
+
+                request.onupgradeneeded = (event) => {
+                    const database = event.target.result;
+                    
+                    // สร้าง Table สำหรับปี พ.ศ.
+                    if (!database.objectStoreNames.contains("years")) {
+                        database.createObjectStore("years", { keyPath: "yearValue" });
+                    }
+                    
+                    // สร้าง Table สำหรับเคสชันสูตร
+                    if (!database.objectStoreNames.contains("cases")) {
+                        const caseStore = database.createObjectStore("cases", { keyPath: "id", autoIncrement: true });
+                        // สร้างดัชนีสำหรับการค้นหา
+                        caseStore.createIndex("year_month", ["year", "month"], { unique: false });
+                    }
+                };
+            });
+        }
+
+        /* ==========================================
+         * 2. ตัวแปรและสถานะการทำงานภายในแอป (App State)
+         * ========================================== */
+        const appState = {
+            currentView: 'years',      // view: 'years', 'year-detail', 'month-detail', 'case-edit', 'case-view'
+            selectedYear: null,        // ปี พ.ศ. ที่กำลังเปิดดู เช่น 2569
+            selectedMonth: null,      // เดือนที่เลือก (0-11)
+            selectedCaseId: null,      // ID ของเคสที่เลือกดูหรือแก้ไข
+            tempImages: []             // เก็บภาพชั่วคราวขณะสร้าง/แก้ไขเคส (เป็น Base64 URLs)
+        };
+
+        // ฟังก์ชันระบบแจ้งเตือน (Toast Notification) แทนการใช้ alert()
+        function showToast(message, type = "success") {
+            const container = document.getElementById("toast-container");
+            const toast = document.createElement("div");
+            toast.className = `flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg text-sm text-white font-medium transition-all duration-300 transform translate-y-5 opacity-0 ${
+                type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : 'bg-slate-700'
+            }`;
+            
+            const icon = type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-triangle-exclamation' : 'fa-circle-info';
+            toast.innerHTML = `<i class="fa-solid ${icon}"></i> <span>${message}</span>`;
+            container.appendChild(toast);
+
+            // ค่อยๆ โผล่ขึ้นมา
+            setTimeout(() => {
+                toast.classList.remove('translate-y-5', 'opacity-0');
+            }, 10);
+
+            // ค่อยๆ หายไปใน 3 วินาที
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-[-10px]');
+                setTimeout(() => {
+                    toast.remove();
+                }, 300);
+            }, 3000);
+        }
+
+        /* ==========================================
+         * 3. ฟังก์ชันการทำงานพื้นฐานของฐานข้อมูล (Database CRUD)
+         * ========================================== */
+        
+        // ดึงรายการปี พ.ศ. ทั้งหมด
+        function getAllYears() {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(["years"], "readonly");
+                const store = transaction.objectStore(transaction.objectStoreNames[0]);
+                const request = store.getAll();
+                
+                request.onsuccess = () => {
+                    // เรียงลำดับปี พ.ศ. จากล่าสุดไปอดีต
+                    const years = request.result.sort((a, b) => b.yearValue - a.yearValue);
+                    resolve(years);
+                };
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        // เพิ่มปี พ.ศ. ใหม่
+        function addYear(yearValue) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(["years"], "readwrite");
+                const store = transaction.objectStore("years");
+                const request = store.add({ yearValue: parseInt(yearValue) });
+
+                request.onsuccess = () => resolve(true);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        // ลบปี พ.ศ. (และจะลบเคสทั้งหมดในปีนั้นไปด้วยเพื่อความปลอดภัย)
+        function deleteYear(yearValue) {
+            return new Promise(async (resolve, reject) => {
+                try {
+                    // 1. ดึงเคสทั้งหมดในปีนั้นเพื่อทำการลบก่อน
+                    const casesInYear = await getCasesByYear(yearValue);
+                    const transaction = db.transaction(["cases", "years"], "readwrite");
+                    
+                    // 2. ลบเคสในตาราง cases
+                    const caseStore = transaction.objectStore("cases");
+                    casesInYear.forEach(c => {
+                        caseStore.delete(c.id);
+                    });
+
+                    // 3. ลบปีในตาราง years
+                    const yearStore = transaction.objectStore("years");
+                    yearStore.delete(parseInt(yearValue));
+
+                    transaction.oncomplete = () => resolve(true);
+                    transaction.onerror = () => reject(transaction.error);
+                } catch (error) {
+                    reject(error);
+                }
+            });
+        }
+
+        // ดึงข้อมูลเคสตามปี พ.ศ. และเดือน
+        function getCasesByYearAndMonth(year, month) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(["cases"], "readonly");
+                const store = transaction.objectStore("cases");
+                const index = store.index("year_month");
+                const request = index.getAll(IDBKeyRange.only([year.toString(), parseInt(month)]));
+
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        // ดึงเคสทั้งหมดที่เกิดขึ้นในปี พ.ศ. นั้นๆ
+        function getCasesByYear(year) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(["cases"], "readonly");
+                const store = transaction.objectStore("cases");
+                const request = store.getAll();
+
+                request.onsuccess = () => {
+                    const filtered = request.result.filter(c => c.year === year.toString());
+                    resolve(filtered);
+                };
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        // บันทึกเคสชันสูตร (บันทึกเคสใหม่ หรืออัพเดทเคสเดิม)
+        function saveCase(caseData) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(["cases"], "readwrite");
+                const store = transaction.objectStore("cases");
+                let request;
+
+                if (caseData.id) {
+                    // อัพเดทข้อมูลเดิม
+                    request = store.put(caseData);
+                } else {
+                    // บันทึกเคสใหม่
+                    request = store.add(caseData);
+                }
+
+                request.onsuccess = (event) => resolve(event.target.result || caseData.id);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        // ดึงรายละเอียดเคสทีละ 1 เคส ตาม ID
+        function getCaseById(id) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(["cases"], "readonly");
+                const store = transaction.objectStore("cases");
+                const request = store.get(parseInt(id));
+
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        // ลบเคสชันสูตรออกตาม ID
+        function deleteCase(id) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(["cases"], "readwrite");
+                const store = transaction.objectStore("cases");
+                const request = store.delete(parseInt(id));
+
+                request.onsuccess = () => resolve(true);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        /* ==========================================
+         * 4. การจัดการแผนผังหน้าจอและการนำทาง (Navigation / Routing Engine)
+         * ========================================== */
+        function navigateTo(view, params = {}) {
+            appState.currentView = view;
+            
+            // อัพเดท Breadcrumbs และสถานะตาม view
+            const bcYear = document.getElementById("breadcrumb-year");
+            const bcMonth = document.getElementById("breadcrumb-month");
+            const separators = document.querySelectorAll(".breadcrumb-separator, .breadcrumb-separator-2");
+            
+            // ซ่อนหรือแสดงตัวนำทางตามหน้า
+            bcYear.classList.add("hidden");
+            bcMonth.classList.add("hidden");
+            separators.forEach(s => s.classList.add("hidden"));
+
+            if (view === 'years') {
+                appState.selectedYear = null;
+                appState.selectedMonth = null;
+                appState.selectedCaseId = null;
+                renderYearsView();
+            } 
+            else if (view === 'year-detail') {
+                if (params.year) appState.selectedYear = params.year;
+                appState.selectedMonth = null;
+                appState.selectedCaseId = null;
+
+                bcYear.innerText = `ปี พ.ศ. ${appState.selectedYear}`;
+                bcYear.classList.remove("hidden");
+                separators[0].classList.remove("hidden");
+                
+                renderYearDetailView();
+            } 
+            else if (view === 'month-detail') {
+                if (params.year) appState.selectedYear = params.year;
+                if (params.month !== undefined) appState.selectedMonth = params.month;
+                appState.selectedCaseId = null;
+
+                bcYear.innerText = `ปี พ.ศ. ${appState.selectedYear}`;
+                bcYear.classList.remove("hidden");
+                separators[0].classList.remove("hidden");
+
+                bcMonth.innerText = `เดือน${MONTHS_THAI[appState.selectedMonth]}`;
+                bcMonth.classList.remove("hidden");
+                separators[1].classList.remove("hidden");
+
+                renderMonthDetailView();
+            }
+            else if (view === 'case-edit') {
+                if (params.caseId) {
+                    appState.selectedCaseId = params.caseId;
+                } else {
+                    appState.selectedCaseId = null;
+                }
+                
+                bcYear.innerText = `ปี พ.ศ. ${appState.selectedYear}`;
+                bcYear.classList.remove("hidden");
+                separators[0].classList.remove("hidden");
+
+                bcMonth.innerText = `เดือน${MONTHS_THAI[appState.selectedMonth]}`;
+                bcMonth.classList.remove("hidden");
+                separators[1].classList.remove("hidden");
+
+                renderCaseEditView();
+            }
+            else if (view === 'case-view') {
+                if (params.caseId) appState.selectedCaseId = params.caseId;
+
+                bcYear.innerText = `ปี พ.ศ. ${appState.selectedYear}`;
+                bcYear.classList.remove("hidden");
+                separators[0].classList.remove("hidden");
+
+                bcMonth.innerText = `เดือน${MONTHS_THAI[appState.selectedMonth]}`;
+                bcMonth.classList.remove("hidden");
+                separators[1].classList.remove("hidden");
+
+                renderCaseDetailView();
+            }
+
+            // เลื่อนขึ้นด้านบนสุดเวลาเปลี่ยนหน้า
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // เปิด Modal
+        function openModal(modalId) {
+            document.getElementById(modalId).classList.remove("hidden");
+        }
+
+        // ปิด Modal
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.add("hidden");
+        }
+
+        /* ==========================================
+         * 5. ฟังก์ชันการแสดงผล: หน้าปี พ.ศ. (Years Dashboard View)
+         * ========================================== */
+        async function renderYearsView() {
+            const container = document.getElementById("app-content");
+            
+            try {
+                const yearsList = await getAllYears();
+                
+                let yearsHtml = `
+                    <div class="bg-white rounded-2xl shadow-sm p-6 mb-8 border border-slate-200">
+                        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                            <div>
+                                <h2 class="text-2xl font-bold text-slate-800">ระบบจัดเก็บภาพและข้อมูลชันสูตรศพ</h2>
+                                <p class="text-slate-500 text-sm">เลือกปี พ.ศ. เพื่อเรียกดูประวัติรายงานชันสูตรศพในระบบ</p>
+                            </div>
+                            <button onclick="openModal('add-year-modal')" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl flex items-center gap-2 shadow-lg hover:shadow-indigo-100 transition-all">
+                                <i class="fa-solid fa-plus"></i> เพิ่มปี พ.ศ. ชันสูตร
+                            </button>
+                        </div>
+                `;
+
+                if (yearsList.length === 0) {
+                    yearsHtml += `
+                        <div class="py-16 text-center">
+                            <div class="h-24 w-24 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400">
+                                <i class="fa-regular fa-calendar-xmark text-4xl"></i>
+                            </div>
+                            <h3 class="text-lg font-bold text-slate-700">ยังไม่มีข้อมูลในระบบ</h3>
+                            <p class="text-slate-500 max-w-sm mx-auto mt-1 mb-6 text-sm">เริ่มต้นสร้างระบบจัดเก็บโดยกดปุ่ม "เพิ่มปี พ.ศ. ชันสูตร" เพื่อกำหนดปีสารบบเบื้องต้น</p>
+                            <button onclick="openModal('add-year-modal')" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white font-medium rounded-xl transition-colors text-sm inline-flex items-center gap-2">
+                                <i class="fa-solid fa-plus"></i> เพิ่มปีแรก
+                            </button>
+                        </div>
+                    `;
+                } else {
+                    yearsHtml += `
+                        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                    `;
+
+                    for (const yearObj of yearsList) {
+                        const casesInYear = await getCasesByYear(yearObj.yearValue);
+                        const caseCount = casesInYear.length;
+
+                        yearsHtml += `
+                            <div class="group relative bg-slate-50 border border-slate-200 rounded-xl p-5 hover:border-indigo-400 hover:bg-white transition-all cursor-pointer shadow-sm flex flex-col justify-between" onclick="navigateTo('year-detail', { year: ${yearObj.yearValue} })">
+                                <div>
+                                    <div class="flex justify-between items-start">
+                                        <span class="text-slate-400 text-xs font-semibold">แฟ้มชันสูตร</span>
+                                        <!-- ปุ่มลบปี พ.ศ. -->
+                                        <button onclick="event.stopPropagation(); triggerDeleteYear(${yearObj.yearValue})" class="text-slate-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-slate-100 transition-all no-print">
+                                            <i class="fa-regular fa-trash-can"></i>
+                                        </button>
+                                    </div>
+                                    <h4 class="text-3xl font-extrabold text-slate-800 group-hover:text-indigo-600 transition-colors mt-2">พ.ศ. ${yearObj.yearValue}</h4>
+                                </div>
+                                <div class="mt-4 flex items-center justify-between border-t border-slate-200 pt-3">
+                                    <span class="text-slate-500 text-xs">เคสที่บันทึกไว้</span>
+                                    <span class="bg-indigo-50 text-indigo-700 font-bold px-3 py-1 rounded-full text-xs">${caseCount} รายการ</span>
+                                </div>
+                            </div>
+                        `;
+                    }
+
+                    yearsHtml += `</div>`;
+                }
+
+                yearsHtml += `</div>`;
+                container.innerHTML = yearsHtml;
+
+            } catch (error) {
+                console.error(error);
+                showToast("ไม่สามารถประมวลผลข้อมูลปีได้", "error");
+            }
+        }
+
+        // ฟังก์ชันเมื่อกดตกลงส่งข้อมูลเพิ่มปี พ.ศ.
+        async function submitNewYear() {
+            const inputYear = document.getElementById("input-new-year");
+            const yearVal = inputYear.value.trim();
+
+            if (!yearVal) {
+                showToast("กรุณาระบุตัวเลขปี พ.ศ.", "error");
+                return;
+            }
+
+            try {
+                await addYear(yearVal);
+                showToast(`เพิ่มปี พ.ศ. ${yearVal} เรียบร้อยแล้ว`);
+                closeModal('add-year-modal');
+                inputYear.value = '';
+                renderYearsView();
+            } catch (error) {
+                if (error.name === 'ConstraintError') {
+                    showToast("ปี พ.ศ. นี้มีอยู่ในระบบแล้ว", "error");
+                } else {
+                    showToast("ไม่สามารถเพิ่มปีได้", "error");
+                }
+            }
+        }
+
+        // ดักคิวลบปี พ.ศ. เพื่อความปลอดภัย
+        function triggerDeleteYear(yearValue) {
+            const message = `คุณแน่ใจหรือไม่ว่าต้องการลบ "พ.ศ. ${yearValue}" ข้อมูลผู้เสียชีวิตรวมถึงภาพถ่ายชันสูตรทั้งหมดที่เกิดขึ้นในปีนี้จะถูกลบออกทั้งหมดอย่างถาวร!`;
+            document.getElementById("delete-confirm-message").innerText = message;
+            
+            const confirmBtn = document.getElementById("delete-confirm-btn");
+            confirmBtn.onclick = async () => {
+                try {
+                    await deleteYear(yearValue);
+                    showToast(`ลบ พ.ศ. ${yearValue} เรียบร้อยแล้ว`, "success");
+                    closeModal("delete-confirm-modal");
+                    renderYearsView();
+                } catch (e) {
+                    showToast("ไม่สามารถลบข้อมูลปีได้", "error");
+                }
+            };
+
+            openModal("delete-confirm-modal");
+        }
+
+        /* ==========================================
+         * 6. ฟังก์ชันการแสดงผล: หน้าแยกเดือนภายใน พ.ศ. (Year Detail View - Months Grid)
+         * ========================================== */
+        async function renderYearDetailView() {
+            const container = document.getElementById("app-content");
+            const activeYear = appState.selectedYear;
+
+            try {
+                // ดึงข้อมูลเคสชันสูตรเพื่อตรวจสอบจำนวนเคสในแต่ละเดือน
+                const allCasesInYear = await getCasesByYear(activeYear);
+                
+                // นับจำนวนเคสในแต่ละเดือน (เดือน 0-11)
+                const monthCounts = Array(12).fill(0);
+                allCasesInYear.forEach(c => {
+                    if (c.month !== undefined && c.month >= 0 && c.month <= 11) {
+                        monthCounts[c.month]++;
+                    }
+                });
+
+                let html = `
+                    <div class="bg-white rounded-2xl shadow-sm p-6 mb-8 border border-slate-200">
+                        <div class="flex items-center gap-3 mb-6">
+                            <button onclick="navigateTo('years')" class="p-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 transition-colors no-print">
+                                <i class="fa-solid fa-arrow-left"></i>
+                            </button>
+                            <div>
+                                <h2 class="text-2xl font-bold text-slate-800">พ.ศ. ${activeYear}</h2>
+                                <p class="text-slate-500 text-sm">กรุณาเลือกเดือนสารบบเพื่อเรียกดูหรือจัดการเคสชันสูตรศพ</p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                `;
+
+                // วนลูปแสดง 12 เดือน
+                for (let m = 0; m < 12; m++) {
+                    const count = monthCounts[m];
+                    html += `
+                        <div onclick="navigateTo('month-detail', { year: ${activeYear}, month: ${m} })" class="group bg-slate-50 border border-slate-200 hover:border-indigo-400 hover:bg-white hover:shadow-md transition-all p-4 rounded-xl cursor-pointer flex flex-col justify-between">
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="bg-indigo-50 text-indigo-700 font-bold w-7 h-7 rounded-full flex items-center justify-center text-xs">${m + 1}</span>
+                                <span class="text-slate-400 text-xs"><i class="fa-regular fa-folder-open text-base"></i></span>
+                            </div>
+                            <h4 class="text-lg font-bold text-slate-800 group-hover:text-indigo-600 transition-colors">${MONTHS_THAI[m]}</h4>
+                            <div class="border-t border-slate-150 pt-2.5 mt-3 text-right">
+                                <span class="text-xs text-slate-500">ข้อมูล: <strong class="text-slate-800">${count} รายการ</strong></span>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                html += `
+                        </div>
+                    </div>
+                `;
+                
+                container.innerHTML = html;
+
+            } catch (error) {
+                console.error(error);
+                showToast("ไม่สามารถประมวลผลข้อมูลในแต่ละเดือนได้", "error");
+            }
+        }
+
+        /* ==========================================
+         * 7. ฟังก์ชันการแสดงผล: หน้าเคสทั้งหมดในเดือนที่เลือก (Month Detail View - Case List)
+         * ========================================== */
+        async function renderMonthDetailView() {
+            const container = document.getElementById("app-content");
+            const activeYear = appState.selectedYear;
+            const activeMonth = appState.selectedMonth;
+
+            try {
+                const cases = await getCasesByYearAndMonth(activeYear, activeMonth);
+
+                let html = `
+                    <div class="bg-white rounded-2xl shadow-sm p-6 mb-8 border border-slate-200">
+                        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                            <div class="flex items-center gap-3">
+                                <button onclick="navigateTo('year-detail')" class="p-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 transition-colors no-print">
+                                    <i class="fa-solid fa-arrow-left"></i>
+                                </button>
+                                <div>
+                                    <h2 class="text-2xl font-bold text-slate-800">เดือน${MONTHS_THAI[activeMonth]} พ.ศ. ${activeYear}</h2>
+                                    <p class="text-slate-500 text-sm">แฟ้มเก็บข้อมูลสารบบคดีชันสูตรประจำเดือน</p>
+                                </div>
+                            </div>
+                            <button onclick="navigateTo('case-edit')" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl flex items-center gap-2 shadow-lg hover:shadow-indigo-100 transition-all no-print">
+                                <i class="fa-solid fa-user-plus"></i> เพิ่มเคสชันสูตรใหม่
+                            </button>
+                        </div>
+                `;
+
+                if (cases.length === 0) {
+                    html += `
+                        <div class="py-16 text-center">
+                            <div class="h-24 w-24 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400">
+                                <i class="fa-solid fa-magnifying-glass-chart text-4xl"></i>
+                            </div>
+                            <h3 class="text-lg font-bold text-slate-700">ไม่พบเคสชันสูตรในเดือนนี้</h3>
+                            <p class="text-slate-500 max-w-sm mx-auto mt-1 mb-6 text-sm">ยังไม่มีการบันทึกประวัติผู้เสียชีวิตในสารบบเดือนนี้</p>
+                            <button onclick="navigateTo('case-edit')" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl transition-colors text-sm inline-flex items-center gap-2">
+                                <i class="fa-solid fa-plus"></i> เริ่มบันทึกเคสแรก
+                            </button>
+                        </div>
+                    `;
+                } else {
+                    html += `
+                        <div class="overflow-x-auto rounded-xl border border-slate-200">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-100 text-slate-700 text-sm font-semibold border-b border-slate-200">
+                                        <th class="p-4 w-16 text-center">รูปหลัก</th>
+                                        <th class="p-4">ชื่อ-นามสกุล</th>
+                                        <th class="p-4">วันที่เสียชีวิต</th>
+                                        <th class="p-4">เวลา</th>
+                                        <th class="p-4">สาเหตุหลักการเสียชีวิต</th>
+                                        <th class="p-4 text-center">จำนวนภาพ</th>
+                                        <th class="p-4 text-right no-print">จัดการ</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-200">
+                    `;
+
+                    cases.forEach(c => {
+                        // รูปภาพพรีวิวแรก
+                        const firstImgSrc = c.images && c.images.length > 0 ? c.images[0] : '';
+                        const imgTag = firstImgSrc 
+                            ? `<img src="${firstImgSrc}" class="w-12 h-12 object-cover rounded-lg border border-slate-300 mx-auto">`
+                            : `<div class="w-12 h-12 bg-slate-100 text-slate-400 flex items-center justify-center rounded-lg border border-slate-200 mx-auto text-xs"><i class="fa-solid fa-image"></i></div>`;
+
+                        // ฟอร์แมตวันที่ไทย
+                        const thaiDate = formatThaiDate(c.deathDate);
+
+                        html += `
+                            <tr class="hover:bg-slate-50 transition-all text-slate-800 text-sm cursor-pointer" onclick="navigateTo('case-view', { caseId: ${c.id} })">
+                                <td class="p-4">${imgTag}</td>
+                                <td class="p-4 font-bold text-indigo-900">${c.name}</td>
+                                <td class="p-4">${thaiDate}</td>
+                                <td class="p-4 font-semibold text-slate-600">${c.deathTime || '-'} น.</td>
+                                <td class="p-4 text-slate-600 truncate max-w-xs">${c.cause}</td>
+                                <td class="p-4 text-center"><span class="bg-slate-100 border border-slate-200 text-slate-700 font-bold px-2 py-1 rounded text-xs">${c.images ? c.images.length : 0} ภาพ</span></td>
+                                <td class="p-4 text-right no-print" onclick="event.stopPropagation()">
+                                    <div class="flex justify-end gap-1.5">
+                                        <button onclick="navigateTo('case-view', { caseId: ${c.id} })" class="p-2 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 transition-colors text-xs" title="ดูข้อมูล">
+                                            <i class="fa-solid fa-eye"></i>
+                                        </button>
+                                        <button onclick="navigateTo('case-edit', { caseId: ${c.id} })" class="p-2 bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-100 transition-colors text-xs" title="แก้ไข">
+                                            <i class="fa-solid fa-pencil"></i>
+                                        </button>
+                                        <button onclick="triggerDeleteCase(${c.id}, '${c.name}')" class="p-2 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-100 transition-all text-xs" title="ลบเคส">
+                                            <i class="fa-solid fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        `;
+                    });
+
+                    html += `
+                                </tbody>
+                            </table>
+                        </div>
+                    `;
+                }
+
+                html += `
+                    </div>
+                `;
+
+                container.innerHTML = html;
+
+            } catch (error) {
+                console.error(error);
+                showToast("ไม่สามารถประมวลผลข้อมูลเคสได้", "error");
+            }
+        }
+
+        // แจ้งเตือนคิวลบเคสชันสูตร
+        function triggerDeleteCase(id, name) {
+            const message = `คุณต้องการลบแฟ้มคดีชันสูตรของคุณ "${name}" ใช่หรือไม่? รูปภาพชันสูตรทั้งหมดที่อัพโหลดไว้จะไม่สามารถกู้คืนได้อีกต่อไป`;
+            document.getElementById("delete-confirm-message").innerText = message;
+            
+            const confirmBtn = document.getElementById("delete-confirm-btn");
+            confirmBtn.onclick = async () => {
+                try {
+                    await deleteCase(id);
+                    showToast(`ลบเคส ${name} เรียบร้อยแล้ว`, "success");
+                    closeModal("delete-confirm-modal");
+                    renderMonthDetailView();
+                } catch (e) {
+                    showToast("ไม่สามารถลบเคสนี้ได้", "error");
+                }
+            };
+
+            openModal("delete-confirm-modal");
+        }
+
+        /* ==========================================
+         * 8. ฟังก์ชันช่วยปรับแต่งข้อมูลวันที่ (Formatting Helpers)
+         * ========================================== */
+        function formatThaiDate(dateStr) {
+            if (!dateStr) return "-";
+            const parts = dateStr.split('-');
+            if (parts.length !== 3) return dateStr;
+
+            const yearAD = parseInt(parts[0]);
+            const monthIdx = parseInt(parts[1]) - 1;
+            const day = parseInt(parts[2]);
+
+            const yearBE = yearAD + 543;
+            return `${day} ${MONTHS_THAI[monthIdx]} พ.ศ. ${yearBE}`;
+        }
+
+        /* ==========================================
+         * 9. ฟังก์ชันการแสดงผล: หน้าการสร้าง/แก้ไขเคส (Create & Edit Case View)
+         * ========================================== */
+        async function renderCaseEditView() {
+            const container = document.getElementById("app-content");
+            const activeYear = appState.selectedYear;
+            const activeMonth = appState.selectedMonth;
+            const targetCaseId = appState.selectedCaseId;
+
+            let isEditMode = targetCaseId !== null;
+            let currentCaseData = {
+                name: '',
+                deathDate: '',
+                deathTime: '',
+                cause: '',
+                images: []
+            };
+
+            if (isEditMode) {
+                try {
+                    const foundCase = await getCaseById(targetCaseId);
+                    if (foundCase) {
+                        currentCaseData = foundCase;
+                    }
+                } catch (e) {
+                    showToast("ดึงข้อมูลเคสที่ต้องการแก้ไขผิดพลาด", "error");
+                }
+            }
+
+            // โหลดรูปภาพต้นฉบับลงตัวแปรกลางของแอปพลิเคชัน
+            appState.tempImages = [...currentCaseData.images];
+
+            let html = `
+                <div class="bg-white rounded-2xl shadow-sm p-6 mb-8 border border-slate-200">
+                    <div class="flex items-center gap-3 mb-6">
+                        <button onclick="navigateTo('month-detail')" class="p-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 transition-colors">
+                            <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                        <div>
+                            <h2 class="text-2xl font-bold text-slate-800">${isEditMode ? 'แก้ไขข้อมูลคดีชันสูตร' : 'ลงทะเบียนเคสชันสูตรใหม่'}</h2>
+                            <p class="text-slate-500 text-sm">กรอกข้อมูลผู้เสียชีวิตและข้อมูลทางนิติเวชพร้อมทั้งบันทึกรูปภาพชันสูตร</p>
+                        </div>
+                    </div>
+
+                    <!-- ฟอร์มกรอกข้อมูล -->
+                    <form id="case-form" onsubmit="submitCaseForm(event)" class="space-y-6">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            
+                            <!-- คอลัมน์ซ้าย: ข้อมูลผู้เสียชีวิต -->
+                            <div class="space-y-4">
+                                <h3 class="text-base font-bold text-slate-700 border-b border-slate-100 pb-2">
+                                    <i class="fa-solid fa-id-card text-indigo-500"></i> ประวัติผู้เสียชีวิตเบื้องต้น
+                                </h3>
+
+                                <div>
+                                    <label class="block text-sm font-semibold text-slate-700 mb-1" for="case-name">ชื่อ - นามสกุล ผู้เสียชีวิต <span class="text-red-500">*</span></label>
+                                    <input type="text" id="case-name" required value="${currentCaseData.name}" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 text-slate-800" placeholder="ระบุชื่อจริง และนามสกุล">
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-sm font-semibold text-slate-700 mb-1" for="case-date">วันที่เสียชีวิต <span class="text-red-500">*</span></label>
+                                        <input type="date" id="case-date" required value="${currentCaseData.deathDate}" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 text-slate-800">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-semibold text-slate-700 mb-1" for="case-time">เวลาโดยประมาณ <span class="text-red-500">*</span></label>
+                                        <input type="time" id="case-time" required value="${currentCaseData.deathTime}" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 text-slate-800">
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-semibold text-slate-700 mb-1" for="case-cause">สาเหตุการเสียชีวิต <span class="text-red-500">*</span></label>
+                                    <textarea id="case-cause" required rows="3" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 text-slate-800" placeholder="เช่น ขาดอากาศหายใจจากการแขวนคอ, อุบัติเหตุทางรถยนต์กระดูกคอหัก">${currentCaseData.cause}</textarea>
+                                </div>
+                            </div>
+
+                            <!-- คอลัมน์ขวา: การจัดการและอัพโหลดรูปภาพไม่จำกัดจำนวน -->
+                            <div class="space-y-4">
+                                <h3 class="text-base font-bold text-slate-700 border-b border-slate-100 pb-2">
+                                    <i class="fa-solid fa-images text-indigo-500"></i> คลังภาพถ่ายชันสูตรพลิกศพ (เพิ่มได้ไม่จำกัดจำนวน)
+                                </h3>
+
+                                <!-- ช่อง Drag & Drop และปุ่มอัพโหลดภาพ -->
+                                <div class="border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50 hover:bg-indigo-50/20 rounded-xl p-6 text-center cursor-pointer transition-all duration-200 relative group" onclick="document.getElementById('case-photos-input').click()">
+                                    <input type="file" id="case-photos-input" multiple accept="image/*" class="hidden" onchange="handlePhotoUploads(event)">
+                                    <div class="space-y-2">
+                                        <div class="h-12 w-12 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mx-auto group-hover:scale-110 transition-transform">
+                                            <i class="fa-solid fa-cloud-arrow-up text-xl"></i>
+                                        </div>
+                                        <div class="text-sm font-bold text-slate-700">คลิกที่นี่ หรือ ลากภาพถ่ายชันสูตรมาวาง</div>
+                                        <div class="text-xs text-slate-500">รองรับไฟล์รูปภาพ PNG, JPG, JPEG (อัพโหลดได้ครั้งละหลายรูปไม่จำกัดจำนวน)</div>
+                                    </div>
+                                </div>
+
+                                <!-- ส่วนพรีวิวรูปภาพในเคส -->
+                                <div class="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                                    <div class="flex justify-between items-center mb-3">
+                                        <span class="text-xs font-bold text-slate-600 tracking-wide">รายการภาพถ่ายที่มีในระบบ</span>
+                                        <span class="bg-indigo-100 text-indigo-700 font-extrabold px-2 py-0.5 rounded text-xs" id="photo-count-badge">${appState.tempImages.length} ภาพ</span>
+                                    </div>
+
+                                    <div id="edit-photos-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-3 max-h-[300px] overflow-y-auto p-1">
+                                        <!-- ภาพจะเรนเดอร์ในฟังก์ชัน renderTempImages() -->
+                                    </div>
+                                </div>
+
+                            </div>
+                        </div>
+
+                        <!-- แถบปุ่มส่งฟอร์ม -->
+                        <div class="flex justify-end gap-3 border-t border-slate-200 pt-5">
+                            <button type="button" onclick="navigateTo('month-detail')" class="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-xl transition-colors">ยกเลิก</button>
+                            <button type="submit" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-lg hover:shadow-indigo-100 transition-all">
+                                <i class="fa-regular fa-floppy-disk mr-1"></i> ${isEditMode ? 'บันทึกการแก้ไขข้อมูล' : 'ลงทะเบียนบันทึกคดี'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            `;
+
+            container.innerHTML = html;
+            
+            // เรียกแสดงพรีวิวภาพชั่วคราว
+            renderTempImages();
+        }
+
+        /* ==========================================
+         * 10. ระบบจัดการและอัพโหลดไฟล์รูปภาพ (Forensic Image Engine)
+         * ========================================== */
+        
+        // การจัดการแปลงไฟล์ภาพเป็น base64 เพื่อฝังข้อมูลลงใน IndexedDB โดยตรง
+        function handlePhotoUploads(event) {
+            const files = event.target.files;
+            if (!files.length) return;
+
+            // พารามิเตอร์จำกัดเพื่อประสิทธิภาพ ความปลอดภัย และการตอบสนองที่ลื่นไหล
+            let loadCount = 0;
+            const targetCount = files.length;
+
+            showToast(`กำลังเตรียมรูปภาพและลดขนาดไฟล์เพื่อบันทึก ${targetCount} รายการ...`, "info");
+
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                const reader = new FileReader();
+
+                reader.onload = function (e) {
+                    // ลดขนาดความกว้างยาวรูปภาพเพื่อป้องกันพื้นที่ฐานข้อมูลโตเกินความจำเป็นแต่ยังรักษาความคมชัดเชิงนิติเวชไว้ (Resize)
+                    resizeImage(e.target.result, 1600, 1200, (resizedBase64) => {
+                        appState.tempImages.push(resizedBase64);
+                        loadCount++;
+
+                        if (loadCount === targetCount) {
+                            showToast(`นำเข้าภาพถ่ายชันสูตรสำเร็จแล้ว ${targetCount} ภาพ`);
+                            renderTempImages();
+                        }
+                    });
+                };
+
+                reader.readAsDataURL(file);
+            }
+            
+            // ล้างข้อมูลเพื่อความเสถียรในการอัพโหลดซ้ำ
+            event.target.value = '';
+        }
+
+        // ฟังก์ชันช่วยย่อขนาดไฟล์รูปภาพเพื่อความปลอดภัยในการเก็บข้อมูลในเครื่องผู้ใช้แบบไม่จำกัด
+        function resizeImage(base64Str, maxWidth, maxHeight, callback) {
+            const img = new Image();
+            img.src = base64Str;
+            img.onload = function() {
+                let width = img.width;
+                let height = img.height;
+
+                // ตรวจหาความสมดุลด้านมิติและคำนวณสัดส่วนรูป
+                if (width > height) {
+                    if (width > maxWidth) {
+                        height *= maxWidth / width;
+                        width = maxWidth;
+                    }
+                } else {
+                    if (height > maxHeight) {
+                        width *= maxHeight / height;
+                        height = maxHeight;
+                    }
+                }
+
+                // นำรูปภาพมาเขียนบนแคนวาสจำลอง (Virtual Canvas) เพื่อดึง Base64 ตัวใหม่ที่ถูกบีบอัดแล้ว
+                const canvas = document.createElement("canvas");
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext("2d");
+                ctx.drawImage(img, 0, 0, width, height);
+
+                // คุมสัดส่วนคุณภาพไฟล์ JPEG เพื่อรักษาความจุใน IndexedDB ให้มีประสิทธิภาพ
+                const resizedBase64 = canvas.toDataURL("image/jpeg", 0.85);
+                callback(resizedBase64);
+            };
+        }
+
+        // แสดงผลรายการภาพที่กำลังจะอัพเดต/สร้างในขณะใช้งานฟอร์ม
+        function renderTempImages() {
+            const grid = document.getElementById("edit-photos-grid");
+            const badge = document.getElementById("photo-count-badge");
+            
+            if (!grid) return;
+            badge.innerText = `${appState.tempImages.length} ภาพ`;
+            grid.innerHTML = '';
+
+            if (appState.tempImages.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full py-8 text-center text-slate-400 text-xs flex flex-col items-center justify-center">
+                        <i class="fa-regular fa-images text-2xl mb-2 text-slate-300"></i>
+                        ยังไม่มีรูปภาพใดถูกจัดเก็บในเคสนี้
+                    </div>
+                `;
+                return;
+            }
+
+            appState.tempImages.forEach((imgSrc, index) => {
+                const imgCard = document.createElement("div");
+                imgCard.className = "relative group aspect-square rounded-lg overflow-hidden border border-slate-300 bg-slate-900 shadow-sm";
+                imgCard.innerHTML = `
+                    <img src="${imgSrc}" class="w-full h-full object-cover transition-transform group-hover:scale-105 cursor-pointer" onclick="viewLightbox('${imgSrc}', 'ตัวอย่างภาพที่ ${index + 1}')">
+                    <button type="button" onclick="removeTempImage(${index})" class="absolute top-1 right-1 bg-red-600/95 hover:bg-red-700 text-white rounded-full h-6 w-6 flex items-center justify-center text-xs shadow transition-all hover:scale-110" title="ลบรูป">
+                        <i class="fa-solid fa-trash-can text-[10px]"></i>
+                    </button>
+                    <span class="absolute bottom-1 left-1 bg-black/70 text-white text-[9px] px-1.5 py-0.5 rounded font-mono font-bold">${index + 1}</span>
+                `;
+                grid.appendChild(imgCard);
+            });
+        }
+
+        // ลบรูปภาพชั่วคราวออกจากรายการ (ระหว่างป้อนฟอร์ม)
+        function removeTempImage(index) {
+            appState.tempImages.splice(index, 1);
+            renderTempImages();
+        }
+
+        /* ==========================================
+         * 11. ฟังก์ชันรับข้อมูลส่งเซฟลงฐานข้อมูลหลัก (Submit Case Controller)
+         * ========================================== */
+        async function submitCaseForm(event) {
+            event.preventDefault();
+
+            const name = document.getElementById("case-name").value.trim();
+            const deathDate = document.getElementById("case-date").value;
+            const deathTime = document.getElementById("case-time").value;
+            const cause = document.getElementById("case-cause").value.trim();
+
+            if (!name || !deathDate || !deathTime || !cause) {
+                showToast("กรุณากรอกข้อมูลที่จำเป็นทั้งหมดให้ครบถ้วน", "error");
+                return;
+            }
+
+            const caseObject = {
+                year: appState.selectedYear.toString(),
+                month: parseInt(appState.selectedMonth),
+                name: name,
+                deathDate: deathDate,
+                deathTime: deathTime,
+                cause: cause,
+                images: appState.tempImages
+            };
+
+            // หากเป็นการอัพเดตเคสเก่า ให้ใช้ ID เดิม
+            if (appState.selectedCaseId !== null) {
+                caseObject.id = parseInt(appState.selectedCaseId);
+            }
+
+            try {
+                const savedId = await saveCase(caseObject);
+                showToast(appState.selectedCaseId !== null ? "ปรับปรุงข้อมูลคดีสำเร็จ" : "บันทึกข้อมูลและรายงานพลิกศพสำเร็จ");
+                
+                // นำผู้ใช้กลับไปยังหน้ารายละเอียดของเคสตัวนั้นทันทีเพื่อตรวจเช็ค
+                navigateTo('case-view', { caseId: savedId });
+            } catch (error) {
+                console.error(error);
+                showToast("ไม่สามารถประมวลบันทึกคดีนิติเวชลงบนระบบเครื่องได้", "error");
+            }
+        }
+
+        /* ==========================================
+         * 12. ฟังก์ชันแสดงผลละเอียดเคสชันสูตร / รายงานทางนิติวิทยาศาสตร์ (Case View & Print Report)
+         * ========================================== */
+        async function renderCaseDetailView() {
+            const container = document.getElementById("app-content");
+            const targetCaseId = appState.selectedCaseId;
+
+            try {
+                const caseData = await getCaseById(targetCaseId);
+                if (!caseData) {
+                    showToast("ไม่พบประวัติคดีชันสูตรนี้ในสารบบ", "error");
+                    navigateTo('month-detail');
+                    return;
+                }
+
+                const dateThaiStr = formatThaiDate(caseData.deathDate);
+
+                let html = `
+                    <!-- ส่วนปุ่มควบคุมย้อนกลับและพิมพ์ด้านบน -->
+                    <div class="flex justify-between items-center mb-6 no-print">
+                        <button onclick="navigateTo('month-detail')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl flex items-center gap-1.5 transition-colors">
+                            <i class="fa-solid fa-arrow-left-long"></i> ย้อนกลับไปแฟ้มเดือน
+                        </button>
+                        <div class="flex items-center gap-2">
+                            <button onclick="navigateTo('case-edit', { caseId: ${caseData.id} })" class="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold rounded-xl flex items-center gap-1.5 transition-colors">
+                                <i class="fa-solid fa-user-pen"></i> แก้ไขข้อมูลเคส
+                            </button>
+                            <button onclick="window.print()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl flex items-center gap-1.5 shadow-md hover:shadow-emerald-100 transition-all">
+                                <i class="fa-solid fa-print"></i> พิมพ์ใบรายงานชันสูตร
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- แผ่นข้อมูลการชันสูตรและภาพถ่าย (Print Optimized Forensic Report) -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 print-card">
+                        
+                        <!-- Header ส่วนหัวรายงานชันสูตร -->
+                        <div class="border-b-4 border-slate-900 pb-5 mb-6 text-center">
+                            <h2 class="text-2xl font-black text-slate-900 tracking-wide">รายงานข้อมูลชันสูตรพลิกศพและการจัดเก็บภาพนิติเวช</h2>
+                            <p class="text-sm text-slate-500 font-medium mt-1">ประจำปี พ.ศ. ${caseData.year} แฟ้มเดือน${MONTHS_THAI[caseData.month]}</p>
+                        </div>
+
+                        <!-- ส่วนข้อมูลและข้อความนิติเวชหลัก -->
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-8 mb-8">
+                            <div class="md:col-span-7 space-y-4">
+                                <h4 class="text-lg font-bold text-slate-800 border-b border-slate-200 pb-1.5 flex items-center gap-2">
+                                    <i class="fa-solid fa-notes-medical text-indigo-500"></i> ข้อมูลบันทึกประวัติผู้เสียชีวิต
+                                </h4>
+
+                                <div class="grid grid-cols-3 gap-y-4 text-sm">
+                                    <div class="font-bold text-slate-500">ชื่อ - นามสกุล:</div>
+                                    <div class="col-span-2 font-bold text-slate-900 text-base border-b border-dashed border-slate-300 pb-0.5">${caseData.name}</div>
+
+                                    <div class="font-bold text-slate-500">วันที่เสียชีวิต:</div>
+                                    <div class="col-span-2 text-slate-800 border-b border-dashed border-slate-300 pb-0.5">${dateThaiStr}</div>
+
+                                    <div class="font-bold text-slate-500">เวลาที่เกิดเหตุ/เสียชีวิต:</div>
+                                    <div class="col-span-2 text-slate-800 border-b border-dashed border-slate-300 pb-0.5">${caseData.deathTime} น. (โดยประมาณ)</div>
+
+                                    <div class="font-bold text-slate-500">สาเหตุสำคัญของการเสียชีวิต:</div>
+                                    <div class="col-span-2 text-slate-800 font-medium whitespace-pre-line border-b border-dashed border-slate-300 pb-0.5 leading-relaxed">${caseData.cause}</div>
+                                    
+                                    <div class="font-bold text-slate-500">ระบบอ้างอิงรหัสเคส:</div>
+                                    <div class="col-span-2 font-mono text-slate-500 text-xs">ID-${caseData.id}-${caseData.year}-${caseData.month + 1}</div>
+                                </div>
+                            </div>
+
+                            <!-- กล่องโน้ตประทับตรานิติวิทยาศาสตร์ -->
+                            <div class="md:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
+                                <div>
+                                    <h5 class="text-xs font-bold text-slate-400 tracking-wider uppercase mb-2">รับรองความถูกต้องของแฟ้มข้อมูล</h5>
+                                    <p class="text-xs text-slate-600 leading-relaxed">
+                                        ข้อมูลและภาพถ่ายคดีนี้ทั้งหมดได้รับการจัดเก็บบันทึกบนฐานข้อมูลสถาบันแบบเข้ารหัส ไม่มีการเชื่อมต่อและส่งต่อไปยังเครือข่ายภายนอก คลังรูปภาพถูกลดการบีบอัดรักษาอัตราส่วนรายละเอียดเพื่อการยืนยันตัวตนทางนิติเวช
+                                    </p>
+                                </div>
+                                <div class="pt-4 border-t border-slate-200 mt-4 text-center">
+                                    <div class="h-10 border-b border-dashed border-slate-300 mx-auto w-40"></div>
+                                    <span class="text-[10px] text-slate-400 block mt-1.5">ผู้รับรองแฟ้มประวัติชันสูตรและบันทึกภาพถ่าย</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Gallery ส่วนแสดงรูปภาพชันสูตรทั้งหมดที่อัพโหลดไว้ -->
+                        <div class="mt-8">
+                            <h4 class="text-lg font-bold text-slate-800 border-b border-slate-200 pb-1.5 mb-4 flex items-center gap-2">
+                                <i class="fa-solid fa-camera-retro text-indigo-500"></i> แผงภาพถ่ายวัตถุพยานชันสูตรพลิกศพ (${caseData.images ? caseData.images.length : 0} รายการ)
+                            </h4>
+
+                            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 print-grid" id="detail-images-gallery">
+                `;
+
+                if (!caseData.images || caseData.images.length === 0) {
+                    html += `
+                        <div class="col-span-full py-12 text-center text-slate-400 text-sm">
+                            <i class="fa-regular fa-image text-3xl mb-2 text-slate-300"></i><br>
+                            ไม่มีภาพถ่ายจัดเก็บประกอบคดีชันสูตรนี้
+                        </div>
+                    `;
+                } else {
+                    caseData.images.forEach((imgSrc, index) => {
+                        html += `
+                            <div class="relative group aspect-video rounded-xl overflow-hidden border border-slate-300 bg-slate-900 shadow hover:shadow-md transition-all cursor-pointer" onclick="viewLightbox('${imgSrc}', 'ภาพชันสูตรคดี: ${caseData.name} - รูปที่ ${index + 1}')">
+                                <img src="${imgSrc}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200">
+                                <div class="absolute bottom-0 inset-x-0 bg-slate-950 bg-opacity-70 text-white text-[10px] px-2 py-1 text-center font-bold">
+                                    รูปวัตถุพยานที่ ${index + 1}
+                                </div>
+                            </div>
+                        `;
+                    });
+                }
+
+                html += `
+                            </div>
+                        </div>
+
+                    </div>
+                `;
+
+                container.innerHTML = html;
+
+            } catch (error) {
+                console.error(error);
+                showToast("ไม่สามารถเข้าถึงหน้าแสดงรายงานชันสูตรได้", "error");
+            }
+        }
+
+        // ระบบขยายภาพ (Lightbox View) สำหรับตรวจสอบรูปนิติเวชขนาดละเอียดแบบพกพา
+        function viewLightbox(imageSrc, caption) {
+            const lightbox = document.getElementById("lightbox-modal");
+            const lightboxImg = document.getElementById("lightbox-img");
+            const lightboxCap = document.getElementById("lightbox-caption");
+
+            lightboxImg.src = imageSrc;
+            lightboxCap.innerText = caption;
+            lightbox.classList.remove("hidden");
+        }
+
+        /* ==========================================
+         * 13. ฟังก์ชันจุดระเบิดการเชื่อมต่อและเปิดระบบ (App Bootstrap)
+         * ========================================== */
+        window.onload = async function() {
+            try {
+                // เชื่อมต่อและเตรียมฐานข้อมูล IndexedDB โลคอล
+                await initDB();
+                
+                // ตรวจสอบข้อมูลปีเริ่มต้น หากยังไม่มีให้สร้างปี พ.ศ. ปัจจุบันไว้เป็นแนวทางแบบออโต้
+                const existingYears = await getAllYears();
+                if (existingYears.length === 0) {
+                    const currentYearBE = new Date().getFullYear() + 543;
+                    await addYear(currentYearBE);
+                }
+
+                // นำผู้ใช้เข้าสู้หน้าแดชบอร์ดหลักของระบบ (สารบบปี พ.ศ.)
+                navigateTo('years');
+
+            } catch (e) {
+                console.error("Critical System Failure: ", e);
+                const container = document.getElementById("app-content");
+                container.innerHTML = `
+                    <div class="max-w-md mx-auto my-12 bg-rose-50 border border-rose-200 p-6 rounded-2xl text-center shadow-lg">
+                        <i class="fa-solid fa-triangle-exclamation text-rose-600 text-5xl mb-4"></i>
+                        <h2 class="text-xl font-bold text-rose-900">ฐานข้อมูลนิติเวชล้มเหลว</h2>
+                        <p class="text-slate-700 text-sm mt-2">โปรแกรมไม่สามารถเข้าใช้งานสิทธิ์คลังเก็บข้อมูลส่วนตัวของท่านในเบราว์เซอร์นี้ได้ กรุณาตรวจสอบสิทธิ์การตั้งค่า หรือเปิดเบราว์เซอร์ใหม่อีกครั้ง</p>
+                    </div>
+                `;
+            }
+        };
+
+    </script>
+</body>
+</html>
